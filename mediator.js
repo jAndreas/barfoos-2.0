@@ -90,6 +90,72 @@ let Mediator = target => class extends target {
 		}
 	}
 
+	/*****************************************************************************************************
+	 * fireSync() — synchronous dispatch.
+	 *
+	 * Unlike fire(), this does not wrap the dispatch in a Promise and does not time-slice the
+	 * listener loop. Handlers run immediately, in the caller's own turn, and their result is
+	 * returned directly rather than through a Promise.
+	 *
+	 * WHY THIS EXISTS: some browser capabilities are only granted inside the synchronous call
+	 * stack of a user gesture. window.open() is the important one — popup blockers (WebKit in
+	 * particular) reject it the moment it leaves that turn, and the failure is silent and
+	 * browser-specific, so it will not show up in dev on one machine. Any Ring 0 accessor that
+	 * wraps such an API must therefore be reachable without an await.
+	 *
+	 * fire() happens to dispatch synchronously today (its handler loop runs inside the Promise
+	 * executor), which is why awaiting it has not broken popups. That is an implementation
+	 * detail, not a guarantee — fireSync makes the guarantee explicit so a future change to
+	 * fire() cannot silently take popups and payment flows down with it.
+	 *
+	 * ONLY for handlers that are themselves synchronous. A handler returning a Promise is handed
+	 * back as-is; fireSync will not await it. Anything async stays on fire().
+	 *****************************************************************************************************/
+	fireSync( eventLocators, data = { } ) {
+		if( typeof eventLocators !== 'string' ) {
+			throw new TypeError( 'event name must be a string.' );
+		}
+
+		let results = [ ];
+
+		for( let singleLocation of eventLocators.split( /\s+/ ) ) {
+			let [ eventName, eventNameSpace = 'global' ] = singleLocation.split( '.' );
+
+			if(!namespaceContainer[ eventNameSpace ] || !namespaceContainer[ eventNameSpace ][ eventName ] ) {
+				this.log && this.log( `fireSync: there is no listener for ${ eventName } in ${ eventNameSpace }.` );
+				continue;
+			}
+
+			let container	= namespaceContainer[ eventNameSpace ][ eventName ].slice( 0 ),
+				event		= Object.create( null );
+
+			extend( event ).with({
+				name:		eventName,
+				namespace:	eventNameSpace,
+				listeners:	container.length
+			});
+
+			// Same order as fire(): oldest listener first (on() unshifts).
+			for( let i = container.length - 1; i > -1; i-- ) {
+				let listener = container[ i ];
+
+				if(!listener ) continue;
+
+				results.push( listener.handler.call( listener.scope, data, event ) );
+
+				if( event.stopPropagation ) {
+					break;
+				}
+			}
+		}
+
+		if(!results.length ) {
+			return null;
+		}
+
+		return results.length === 1 ? results[ 0 ] : results;
+	}
+
 	fire( eventLocators, data = { }, callback ) {
 		if( arguments.length === 2 && typeof data === 'function' ) {
 			// just in case we want to dispatch an event without any data, but with a callback handler

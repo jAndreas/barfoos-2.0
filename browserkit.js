@@ -80,8 +80,97 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 
 			return urlParam;
 		});
+
+		// ── Navigation (Ring 0) ──────────────────────────────────────────────
+		// Modules must never touch win.open / win.location themselves — see
+		// critical-gotchas #11. These are the sanctioned accessors.
+
+		// Read-only snapshot of the current location. Returns a plain object so a
+		// module can never mutate the real Location through the reference.
+		this.on( 'getLocation.appEvents', () => ({
+			href:		win.location.href,
+			origin:		win.location.origin,
+			protocol:	win.location.protocol,
+			host:		win.location.host,
+			hostname:	win.location.hostname,
+			pathname:	win.location.pathname,
+			search:		win.location.search,
+			hash:		win.location.hash
+		}));
+
+		// Navigate the current tab. `replace: true` swaps the history entry
+		// instead of pushing a new one.
+		this.on( 'navigate.appEvents', ({ url = '', replace = false } = { }) => {
+			if(!url ) {
+				this.error( 'navigate.appEvents requires a url.' );
+				return false;
+			}
+
+			replace ? win.location.replace( url ) : win.location.assign( url );
+
+			return true;
+		});
+
+		// Open a new window/tab. Returns the handle, because callers legitimately
+		// need it (BTCPay/Stripe checkout opens 'about:blank' up-front to survive
+		// popup blockers, then assigns the real url once the server answers).
+		// 'noopener,noreferrer' is the default — pass features to override.
+		this.on( 'openWindow.appEvents', ({ url = '', target = '_blank', features = 'noopener,noreferrer', focus = false } = { }) => {
+			let handle = win.open( url, target, features );
+
+			if( handle && focus ) {
+				handle.focus();
+			}
+
+			return handle;
+		});
+
+		// ── Local storage (Ring 0) ───────────────────────────────────────────
+		// Modules must never touch win.localStorage directly. Values are JSON
+		// encoded/decoded here, and every access is guarded: storage throws in
+		// Safari private mode and once the quota is exhausted, and a legacy value
+		// that is not valid JSON would throw on read. Failures fall back rather
+		// than propagate — losing a cached preference must never break a module.
+		this.on( 'getStorage.appEvents', ({ key = '', fallback = null } = { }) => {
+			try {
+				let raw = win.localStorage.getItem( key );
+
+				return raw === null ? fallback : JSON.parse( raw );
+			} catch( ex ) {
+				this.error( `getStorage.appEvents "${ key }": ${ ex.message }` );
+				return fallback;
+			}
+		});
+
+		this.on( 'setStorage.appEvents', ({ key = '', value = null } = { }) => {
+			try {
+				win.localStorage.setItem( key, JSON.stringify( value ) );
+
+				return true;
+			} catch( ex ) {
+				this.error( `setStorage.appEvents "${ key }": ${ ex.message }` );
+				return false;
+			}
+		});
+
+		this.on( 'removeStorage.appEvents', ({ key = '' } = { }) => {
+			try {
+				win.localStorage.removeItem( key );
+
+				return true;
+			} catch( ex ) {
+				this.error( `removeStorage.appEvents "${ key }": ${ ex.message }` );
+				return false;
+			}
+		});
+
+		// ── Media queries (Ring 0) ───────────────────────────────────────────
+		// Arbitrary one-shot query. For the standard breakpoints prefer the
+		// res360/res480/res480wide/res720 watchers Component already exposes,
+		// together with its mediaChanged() hook.
+		this.on( 'matchMedia.appEvents', ( query = '' ) => query ? win.matchMedia( query ).matches : false );
+
 		// onbeforeunload
-		// mediaQuery
 		// resize
 		// scroll
 	}
