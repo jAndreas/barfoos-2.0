@@ -863,6 +863,30 @@ eventLoop.on( 'setBodyOverflow.core', status => {
 	}
 });
 
+let	titleFlashTimer		= null,
+	titleFlashOriginal	= null;
+
+eventLoop.on( 'flashDocumentTitle.core', ( data = { } ) => {
+	switch( data.status ) {
+		case 'start':
+			if( titleFlashTimer ) return;
+
+			titleFlashOriginal	= doc.title;
+			titleFlashTimer		= win.setInterval( () => {
+				doc.title = doc.title === titleFlashOriginal ? ( data.text || '🔴' ) : titleFlashOriginal;
+			}, 1000 );
+			break;
+
+		case 'stop':
+			if( titleFlashTimer ) {
+				win.clearInterval( titleFlashTimer );
+				titleFlashTimer	= null;
+				doc.title		= titleFlashOriginal;
+			}
+			break;
+	}
+});
+
 eventLoop.on( 'getRootNodeOfSection.core', sectionName => {
 	return nodes[ `section.${ sectionName }` ];
 });
