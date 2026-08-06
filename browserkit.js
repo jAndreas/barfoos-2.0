@@ -114,8 +114,20 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		// Open a new window/tab. Returns the handle, because callers legitimately
 		// need it (BTCPay/Stripe checkout opens 'about:blank' up-front to survive
 		// popup blockers, then assigns the real url once the server answers).
-		// 'noopener,noreferrer' is the default — pass features to override.
-		this.on( 'openWindow.appEvents', ({ url = '', target = '_blank', features = 'noopener,noreferrer', focus = false } = { }) => {
+		//
+		// `features` MUST default to empty. Passing any windowFeatures string has two
+		// consequences that together break exactly this flow:
+		//
+		//   1. Firefox's browser.link.open_newwindow.restriction defaults to 2, which
+		//      means window.open WITH features opens a real popup *window* while
+		//      without features it opens a *tab*. The popup blocker targets windows.
+		//   2. 'noopener' makes window.open() return null per spec. The checkout flows
+		//      keep the handle to assign the real url later; a null handle sends them
+		//      down their fallback branch, which opens AFTER an await — outside the
+		//      user gesture, and therefore blocked.
+		//
+		// Pass features explicitly only where a genuine popup window is wanted.
+		this.on( 'openWindow.appEvents', ({ url = '', target = '_blank', features = '', focus = false } = { }) => {
 			let handle = win.open( url, target, features );
 
 			if( handle && focus ) {
