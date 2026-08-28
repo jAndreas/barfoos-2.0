@@ -40,12 +40,12 @@ mkdirSync( `${ target }/node_modules/barfoos2.0/css/` );
 mkdirSync( `${ target }/node_modules/barfoos2.0/fonts/` );
 
 if( opts.production ) {
-	process.chdir( path.resolve( source ) );	
+	process.chdir( path.resolve( source ) );
 	//execSync( `babel *.js --out-dir ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/html/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/css/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/fonts/ ${ target }/node_modules/barfoos2.0/` );
-	execSync( `cp package.json ${ target }/node_modules/barfoos2.0/` );
+	execSync( `cp ${ source }/package.json ${ target }/node_modules/barfoos2.0/` );
 }
 
 if( opts.legacy ) {
@@ -53,7 +53,7 @@ if( opts.legacy ) {
 	execSync( `cp -R ${ source }/html/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/css/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/fonts/ ${ target }/node_modules/barfoos2.0/` );
-	execSync( `cp package.json ${ target }/node_modules/barfoos2.0/` );
+	execSync( `cp ${ source }/package.json ${ target }/node_modules/barfoos2.0/` );
 }
 
 if( opts.development ) {
@@ -61,7 +61,7 @@ if( opts.development ) {
 	execSync( `cp -R ${ source }/html/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/css/ ${ target }/node_modules/barfoos2.0/` );
 	execSync( `cp -R ${ source }/fonts/ ${ target }/node_modules/barfoos2.0/` );
-	execSync( `cp package.json ${ target }/node_modules/barfoos2.0/` );
+	execSync( `cp ${ source }/package.json ${ target }/node_modules/barfoos2.0/` );
 }
 
 process.chdir( olddir );
