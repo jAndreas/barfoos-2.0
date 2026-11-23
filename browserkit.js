@@ -176,6 +176,15 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 			}
 		});
 
+		// ── Clipboard (Ring 0) ───────────────────────────────────────────────
+		// Puts a text on the system clipboard. Answers a Promise<boolean>: did it get there.
+		// Call it with fireSync() from inside the click/tap handler, with no await before it:
+		// the browser grants the clipboard only in the user gesture's own turn (the write is
+		// started synchronously here; only its result is awaited). Without the async API — an
+		// old browser, a page not served over https — it falls back to a hidden field and
+		// execCommand, which works in the same gesture.
+		this.on( 'copyText.appEvents', ({ text = '' } = { }) => this.copyText( String( text ) ) );
+
 		// ── Media queries (Ring 0) ───────────────────────────────────────────
 		// Arbitrary one-shot query. For the standard breakpoints prefer the
 		// res360/res480/res480wide/res720 watchers Component already exposes,
@@ -185,6 +194,39 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		// onbeforeunload
 		// resize
 		// scroll
+	}
+
+	async copyText( text ) {
+		if( win.navigator.clipboard && win.isSecureContext ) {
+			try {
+				await win.navigator.clipboard.writeText( text );
+
+				return true;
+			} catch( ex ) {
+				this.log( `copyText.appEvents: the clipboard refused (${ ex.message || ex }) — trying the field` );
+			}
+		}
+
+		// A detached field that never shows: selected, copied, removed again.
+		let field = doc.createElement( 'textarea' );
+
+		field.value = text;
+		field.setAttribute( 'readonly', '' );
+		field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+
+		try {
+			doc.body.appendChild( field );
+			field.select();
+			field.setSelectionRange( 0, text.length );
+
+			return doc.execCommand( 'copy' );
+		} catch( ex ) {
+			this.error( `copyText.appEvents: ${ ex.message || ex }` );
+
+			return false;
+		} finally {
+			field.remove();
+		}
 	}
 
 	waitForDOM( event ) {
