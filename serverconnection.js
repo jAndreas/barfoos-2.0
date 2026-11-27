@@ -5,7 +5,7 @@ import { MakeClass, isAgentCrawler } from './toolkit.js';
 import Mediator from './mediator.js';
 import io from '../socket.io-client';
 
-const	socket = io( win.location.protocol + '//' + win.location.hostname, {
+const	socket = io( win.location.protocol + '//' + win.location.host, {		//	host, not hostname: a page served on a port (a local preview) reaches its own server; on the sites' default ports both are the same
 			transports:				isAgentCrawler ? [ 'polling' ] : [ 'polling', 'websocket' ],
 			secure:					false,
 			autoConnect:			true,
