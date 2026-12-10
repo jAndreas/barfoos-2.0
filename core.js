@@ -762,6 +762,67 @@ doc.addEventListener( 'click', event => {
 	eventLoop.fire( 'documentClick.core', { target: event.target } );
 }, true );
 
+/*
+ *	A SHEET OVER THE PAGE (a module's own dialog, `aria-modal="true"`) and the keyboard's focus — the document's, so
+ *	it is kept here (Ring 0). `holdFocus.core { node }`, fired BEFORE the module moves the focus into its sheet:
+ *	remembers what has the focus now — the opener, mostly another module's node — and keeps Tab inside `node` from
+ *	then on. `releaseFocus.core { node }`: ends that and gives the focus back to the opener, if it is still on the
+ *	page. Sheets may lie over one another; the last one held is the one that holds. A sheet that was taken away or
+ *	hidden without a word lets go by itself — Tab is never caught by something that is not there.
+ */
+let focusHolds = [ ];
+
+const focusStops = node => Array.from( node.querySelectorAll( 'a[href], button, input, select, textarea, [tabindex]' ) ).filter( stop => !stop.disabled && stop.tabIndex >= 0 && !stop.closest( '[hidden], [inert]' ) && stop.getClientRects().length );
+
+doc.addEventListener( 'keydown', event => {
+	if( event.key !== 'Tab' || !focusHolds.length ) {
+		return;
+	}
+
+	focusHolds = focusHolds.filter( hold => doc.contains( hold.node ) && hold.node.getClientRects().length );
+
+	let hold = focusHolds[ focusHolds.length - 1 ];
+
+	if(!hold ) {
+		return;
+	}
+
+	let	stops	= focusStops( hold.node ),
+		first	= stops[ 0 ],
+		last	= stops[ stops.length - 1 ],
+		at		= doc.activeElement,
+		inside	= hold.node.contains( at );
+
+	if(!stops.length ) {
+		event.preventDefault();
+		return;
+	}
+
+	if(!inside || ( event.shiftKey ? ( at === first || at === hold.node ) : at === last ) ) {
+		event.preventDefault();
+		( event.shiftKey ? last : first ).focus();
+	}
+}, true );
+
+eventLoop.on( 'holdFocus.core', ({ node } = { } ) => {
+	focusHolds = focusHolds.filter( hold => hold.node !== node );
+	focusHolds.push({ node, opener: doc.activeElement });
+});
+
+eventLoop.on( 'releaseFocus.core', ({ node } = { } ) => {
+	let hold = focusHolds.find( held => held.node === node );
+
+	if(!hold ) {
+		return;
+	}
+
+	focusHolds = focusHolds.filter( held => held !== hold );
+
+	if( hold.opener && hold.opener !== doc.body && doc.contains( hold.opener ) && typeof hold.opener.focus === 'function' ) {
+		hold.opener.focus({ preventScroll: true });
+	}
+});
+
 /*****************************************************************************************************
  * Core Event handling
  *****************************************************************************************************/
