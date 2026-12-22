@@ -35,6 +35,14 @@ let NodeTools = target => class extends target {
 				return;
 			}
 
+			// A tap on the root itself: the root's own hitMarkerCheck is a later listener on the same node when a
+			// child's click was registered first (this listener came with that one), so CLICKRANGE would still be
+			// missing here and the root's mapped click handler skipped — a backdrop that never closes on touch
+			// (KneipeMenu, Dec 2026). The root's mark decides now; a node without one (no click on the root) sets nothing.
+			if( event.type === 'touchend' && !event.CLICKRANGE ) {
+				this.hitMarkerCheck.call( event.currentTarget, event );
+			}
+
 			// Check handlers for the direct event target
 			if( this._checkNodeEvents( event.target, event ) === false ) {
 				return false;
