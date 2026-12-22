@@ -43,6 +43,12 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		doc.addEventListener( 'focusout', this.focusout.bind( this ), false );
 		win.addEventListener( 'orientationchange', this.orientationChange.bind( this ), false );
 		win.addEventListener( 'resize', this.resize.bind( this ), false );
+
+		if( win.visualViewport ) {
+			win.visualViewport.addEventListener( 'resize', this.visibleAreaChange.bind( this ), false );
+			win.visualViewport.addEventListener( 'scroll', this.visibleAreaChange.bind( this ), false );
+		}
+
 		win.addEventListener( 'hashchange', this.hashChange.bind( this ), false );
 		win.addEventListener( 'keydown', this.keydown.bind( this ), false );
 		win.addEventListener( 'keydown', this.keyup.bind( this ), false );
@@ -191,6 +197,11 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		// together with its mediaChanged() hook.
 		this.on( 'matchMedia.appEvents', ( query = '' ) => query ? win.matchMedia( query ).matches : false );
 
+		// What the user really sees of the page: a virtual keyboard covers the rest, and neither vh, dvh nor a
+		// media query tells of it. { width, height, top } in CSS px, `top` from the layout viewport's upper edge.
+		// Every change is told as appVisibleAreaChange.appEvents with the same payload.
+		this.on( 'getVisibleArea.appEvents', this.visibleArea, this );
+
 		// onbeforeunload
 		// resize
 		// scroll
@@ -287,6 +298,16 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 	resize( event ) {
 		this.fire( 'appResize.appEvents' );
 	}	
+
+	visibleArea() {
+		let view = win.visualViewport;
+
+		return view ? { width: view.width, height: view.height, top: view.offsetTop } : { width: win.innerWidth, height: win.innerHeight, top: 0 };
+	}
+
+	visibleAreaChange( event ) {
+		this.fire( 'appVisibleAreaChange.appEvents', this.visibleArea() );
+	}
 
 	hashChange( event ) {
 		if( this.skipHashChange ) {
