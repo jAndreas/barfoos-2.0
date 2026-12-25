@@ -5,6 +5,8 @@ import { doc, win } from './domkit.js';
 import Mediator from './mediator.js';
 import LogTools from './logtools.js';
 
+const SETTLE_AT = [ 0, 150, 450, 1000 ];		//	ms after a turn at which the page is put back where it belongs (settleViewport)
+
 /*****************************************************************************************************
  * Class BrowserKit provides basic browser event abstraction into BarFoos events
  * Any Browser related task will be handled here
@@ -16,7 +18,8 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		extend( this ).with({
 			mouseMoveHandlers:	[ ],
 			DOMreadyHandlers:	[ ],
-			skipHashChange:		false
+			skipHashChange:		false,
+			steady:				false			//	steadyViewport.appEvents: after a turn the page is put back where it belongs
 		});
 
 		this._boundMouseMove = this.mousemove.bind( this );
@@ -202,6 +205,10 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 		// Every change is told as appVisibleAreaChange.appEvents with the same payload.
 		this.on( 'getVisibleArea.appEvents', this.visibleArea, this );
 
+		// steadyViewport.appEvents { on = true }: an app asks that the page be put back where it belongs after
+		// every turn of the device (settleViewport). Off unless asked for.
+		this.on( 'steadyViewport.appEvents', ({ on = true } = { } ) => { this.steady = Boolean( on ); }, this );
+
 		// onbeforeunload
 		// resize
 		// scroll
@@ -290,9 +297,37 @@ class BrowserKit extends Composition( LogTools, Mediator ) {
 	}
 
 	orientationChange( event ) {
+		this.steady && this.settleViewport();
+
 		win.setTimeout(() => {
 			this.fire( 'appOrientationChange.appEvents' );
 		}, 100);
+	}
+
+	/*
+	 *	AFTER A TURN NOTHING OF THE PAGE IS SCROLLED SIDEWAYS (steadyViewport.appEvents; user, 2026-12-25, iOS 18: on an
+	 *	iPhone 11 "the whole screen is sometimes 50% negativ to the left (out of viewport). As soon as do a touch
+	 *	gesture the content moves into view"). At SETTLE_AT after the turn the window, the document and the body
+	 *	stand at 0 sideways (upright and down as they were) — the call is made even at 0: it is what a touch does,
+	 *	Safari lays the visible part anew. A DEFENCE, NOT A PROVEN CURE: the fault did not show on the devices we
+	 *	could reach (iPhone 16 simulator, iOS 18.6: 20 turns clean with and without this).
+	 *
+	 *	The same user's iPad "is zoomed in slightly after the rotate and I have to pinch out": NOTHING here takes a
+	 *	zoom back, because nothing can — Safari on iOS 18 takes `maximum-scale` in the viewport's meta neither for a
+	 *	pinch nor for where the page stands (measured, ~/tools/devicefarm mode zoom).
+	 */
+	settleViewport() {
+		for( let ms of SETTLE_AT ) {
+			win.setTimeout( () => this.settleOnce(), ms );
+		}
+	}
+
+	settleOnce() {
+		let root = doc.scrollingElement || doc.documentElement;
+
+		root.scrollLeft		= 0;
+		doc.body.scrollLeft	= 0;
+		win.scrollTo( 0, win.scrollY );
 	}
 
 	resize( event ) {
